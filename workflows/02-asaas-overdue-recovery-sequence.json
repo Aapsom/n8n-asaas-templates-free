@@ -1,0 +1,452 @@
+{
+  "name": "Recover overdue Asaas payments with a reminder sequence (day 1, 3 and 7)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Recover overdue Asaas payments with a reminder sequence (day 1, 3 and 7)\n\n### How it works\nAsaas sends its own due-date notices, but once a payment is overdue most businesses stop following up. This workflow runs every morning and sends a short, friendly reminder with the Pix copy-and-paste code and the invoice link.\n\n1. Lists every `OVERDUE` payment (all pages, 100 per request).\n2. Works out how many days late each one is and which reminder step is due (default: 1, 3 and 7 days). Steps already sent are skipped, and a late start sends only the latest step.\n3. Loads the customer and the Pix code (`/pixQrCode`). Customers without email, or with notifications disabled in Asaas, are skipped.\n4. Emails the reminder and records it, so the same step is never sent twice.\n\n### Setup\n- Credentials: **Header Auth** with Name `access_token` and your Asaas API key, plus SMTP.\n- Fill **Config**: sandbox or production URL, `stepDays`, sender and company name.\n- Test with a customer whose email is yours. Activate the workflow: the \"already sent\" memory is kept only for active (scheduled) runs.\n\n### Customization\nChange `stepDays` or the email text. Add a WhatsApp node after **Build Reminder** using the same fields.",
+        "height": 840,
+        "width": 560
+      },
+      "id": "88c014dd-74f0-5e39-bb7c-a1de53e37fcf",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -440
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Find what is due today\nAll overdue payments, then only the reminder step that is due and not yet sent.",
+        "height": 380,
+        "width": 900,
+        "color": 7
+      },
+      "id": "a908e23a-5f89-5706-868a-d40b6be46059",
+      "name": "Section Find",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Prepare the reminder\nCustomer contacts and Pix code. Customers without email or with notifications off are skipped.",
+        "height": 380,
+        "width": 900,
+        "color": 7
+      },
+      "id": "60be271f-6c0e-5e3c-8053-a5ae49193ed8",
+      "name": "Section Prepare",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        920,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Send and record\nThe step is stored only after the email is sent.",
+        "height": 380,
+        "width": 680,
+        "color": 7
+      },
+      "id": "3b57bfd3-cebd-513c-8c63-27f0e3549f29",
+      "name": "Section Send",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1860,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "**Sends real emails to your customers.** Test in the sandbox with your own email first.",
+        "height": 180,
+        "width": 240,
+        "color": 3
+      },
+      "id": "a71e1385-7c48-5d35-b282-9f46d4c38b19",
+      "name": "Warning Email",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2080,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "83a66706-1718-5c65-a956-d5dfac4726d0",
+      "name": "Every Day 9am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        40,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ad0c6510-56f9-5012-ae20-d56d0d9871ad",
+              "name": "asaasBaseUrl",
+              "value": "https://api-sandbox.asaas.com/v3",
+              "type": "string"
+            },
+            {
+              "id": "eb8a23b7-7251-50ca-9c7c-92680ba67f81",
+              "name": "stepDays",
+              "value": "1,3,7",
+              "type": "string"
+            },
+            {
+              "id": "84b3b7c7-8fd2-517d-92e3-d6f10a3d0668",
+              "name": "companyName",
+              "value": "Your Company",
+              "type": "string"
+            },
+            {
+              "id": "3b9ac027-bb14-5b26-b715-6cf5e3e7243b",
+              "name": "emailFrom",
+              "value": "billing@example.com",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "bca0c49e-6647-52d1-9c04-804ecc48de43",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Config').first().json.asaasBaseUrl }}/payments",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "n8n-asaas-template/1.0"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "offset",
+                    "value": "={{ $pageCount * 100 }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ $response.body.hasMore === false }}",
+              "limitPagesFetched": true,
+              "maxRequests": 20
+            }
+          }
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "status",
+              "value": "OVERDUE"
+            },
+            {
+              "name": "limit",
+              "value": "100"
+            }
+          ]
+        }
+      },
+      "id": "b3340ed5-32c1-5e17-b21a-c93b88d75a84",
+      "name": "List Overdue Payments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Flattens all pages of OVERDUE payments and decides which reminder step is due today.\nconst cfg = $('Config').first().json;\nconst steps = String(cfg.stepDays).split(',').map(s => Number(s.trim())).sort((a, b) => a - b);\nconst sent = $getWorkflowStaticData('global').sent ?? {};\nconst today = $now.startOf('day');\n\nconst payments = $input.all().flatMap(i => i.json.data ?? []);\nconst out = [];\nfor (const p of payments) {\n  if (p.deleted || p.status !== 'OVERDUE') continue;\n  const days = Math.floor(today.diff(DateTime.fromISO(p.dueDate), 'days').days);\n  // latest step already reached; earlier unsent steps are skipped on purpose\n  let step = -1;\n  steps.forEach((d, idx) => { if (days >= d) step = idx; });\n  if (step < 0 || sent[`${p.id}:${step}`]) continue;\n  out.push({ json: { paymentId: p.id, customerId: p.customer, value: p.value, dueDate: p.dueDate,\n    daysOverdue: days, step: step + 1, totalSteps: steps.length, invoiceUrl: p.invoiceUrl,\n    description: p.description ?? '' } });\n}\nreturn out;"
+      },
+      "id": "c73dc1ea-1cb6-57eb-9934-939bfcb48460",
+      "name": "Pick Due Reminders",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Config').first().json.asaasBaseUrl }}/customers/{{ $json.customerId }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "n8n-asaas-template/1.0"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b98466a3-4e0b-588a-96a7-d6b6edb62a06",
+      "name": "Get Customer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        980,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "72065502-82ba-5a0b-8af2-b019e55c534e",
+              "leftValue": "={{ Boolean($json.email) && !$json.notificationDisabled }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9a399de7-2211-5556-aeba-70a20c161efb",
+      "name": "Can Email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Config').first().json.asaasBaseUrl }}/payments/{{ $('Pick Due Reminders').item.json.paymentId }}/pixQrCode",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "n8n-asaas-template/1.0"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "49afadde-e200-56ff-8a97-ffc7adcd3eba",
+      "name": "Get Pix Code",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1420,
+        20
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Runs once per reminder. $json is the Pix QR code response (may be empty for card payments).\nconst r = $('Pick Due Reminders').item.json;\nconst c = $('Get Customer').item.json;\nconst cfg = $('Config').first().json;\nconst pix = $json.payload ? `<p>Pay now with Pix (copy and paste):</p><p style=\"font-family:monospace;word-break:break-all\">${$json.payload}</p>` : '';\nconst first = String(c.name ?? '').split(' ')[0] || 'there';\nconst due = r.dueDate.split('-').reverse().join('/');\nreturn { json: {\n  to: c.email,\n  subject: r.step === r.totalSteps\n    ? `Last reminder: payment to ${cfg.companyName} is ${r.daysOverdue} days overdue`\n    : `Reminder: payment to ${cfg.companyName} due on ${due}`,\n  html: `<p>Hi ${first},</p>\n<p>We haven't received the payment of <b>R$ ${Number(r.value).toFixed(2).replace('.', ',')}</b> that was due on ${due}${r.description ? ' (' + r.description + ')' : ''}.</p>\n${pix}\n<p>Or open your invoice: <a href=\"${r.invoiceUrl}\">${r.invoiceUrl}</a></p>\n<p>If you've already paid, please ignore this message.</p>\n<p>${cfg.companyName}</p>`,\n} };",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "e83f61c1-0393-51fb-9d26-73dc6844e9e3",
+      "name": "Build Reminder",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1640,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $('Config').first().json.emailFrom }}",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {}
+      },
+      "id": "cc34af7e-3fa1-5412-b9cc-f04aa1fdac05",
+      "name": "Email Reminder",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1920,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Remember which steps were emailed, so they are not sent again.\nconst state = $getWorkflowStaticData('global');\nstate.sent = state.sent ?? {};\nconst done = $input.all().map((_, i) => $('Pick Due Reminders').itemMatching(i).json);\nfor (const r of done) state.sent[`${r.paymentId}:${r.step - 1}`] = new Date().toISOString();\nreturn [{ json: { remindersSent: done.length } }];"
+      },
+      "id": "e15e7c89-71d1-531a-a242-b0a3dd66583f",
+      "name": "Remember Sent Steps",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2380,
+        20
+      ]
+    }
+  ],
+  "connections": {
+    "Every Day 9am": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "List Overdue Payments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Overdue Payments": {
+      "main": [
+        [
+          {
+            "node": "Pick Due Reminders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Due Reminders": {
+      "main": [
+        [
+          {
+            "node": "Get Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Customer": {
+      "main": [
+        [
+          {
+            "node": "Can Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Can Email?": {
+      "main": [
+        [
+          {
+            "node": "Get Pix Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Pix Code": {
+      "main": [
+        [
+          {
+            "node": "Build Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Reminder": {
+      "main": [
+        [
+          {
+            "node": "Email Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Reminder": {
+      "main": [
+        [
+          {
+            "node": "Remember Sent Steps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

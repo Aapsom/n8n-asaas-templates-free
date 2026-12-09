@@ -1,0 +1,504 @@
+{
+  "name": "Get alerted when an Asaas Pix Automático authorization or payment fails",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Get alerted when an Asaas Pix Automático authorization or payment fails\n\n### How it works\nPix Automático is Brazil's recurring Pix. When a customer cancels the authorization in their bank app, or a scheduled debit is refused, the subscription quietly stops paying. This workflow tells you right away.\n\n1. Receives Asaas webhook events and rejects calls without your secret token (`asaas-access-token` header).\n2. Answers Asaas immediately, then drops repeated deliveries of the same event `id` (n8n's Remove Duplicates history, stored in the database).\n3. Keeps only failures: authorization `CANCELLED`, `EXPIRED` or `REFUSED`, and payment instruction `REFUSED` or `CANCELLED`.\n4. Looks up the customer (through the payment, for instruction events) and emails you the customer, the reason and what to do.\n\n### Setup\n- In Asaas: **Integrações → Webhooks**, add the production URL of the **Asaas Webhook** node, set an auth token (32+ characters) and enable the Pix Automático events.\n- Put the same token in **Config → webhookToken**.\n- Credentials: **Header Auth** with Name `access_token` and your Asaas API key (sandbox keys start with `$aact_hmlg_`), and SMTP for the email.\n- Activate the workflow. Test events in the Asaas sandbox first.\n\n### Customization\nSend the alert to Slack or WhatsApp instead of email, or add a column in your CRM.",
+        "height": 820,
+        "width": 560
+      },
+      "id": "194e4d7e-46fd-54a6-b921-d3c93aef3d6c",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Receive and verify\nRequests without the right `asaas-access-token` get 401. Valid ones are answered at once, so Asaas never pauses the queue.",
+        "height": 420,
+        "width": 680,
+        "color": 7
+      },
+      "id": "60239d2d-4533-5be7-8066-eb63bf5fd9a6",
+      "name": "Section Receive",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Filter and enrich\nOnly failure events pass. Instruction events carry a payment id, so the customer is found through the payment.",
+        "height": 420,
+        "width": 1000,
+        "color": 7
+      },
+      "id": "2210c4ed-0867-567a-a830-86e32b847da8",
+      "name": "Section Filter",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        700,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Alert\nOne email per failure, with the customer's contacts and the reason.",
+        "height": 420,
+        "width": 420,
+        "color": 7
+      },
+      "id": "1092ca19-460a-5831-ae34-cee066e72b02",
+      "name": "Section Alert",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1740,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "asaas-pix-automatico",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "e8a9005a-a531-5079-8a4f-f47c3118b8e8",
+      "name": "Asaas Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        40,
+        40
+      ],
+      "webhookId": "95dd35e7-34b6-5ed5-b665-107f0f953e81"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1244dda0-2e3f-57a9-999d-0216c9163ee3",
+              "name": "asaasBaseUrl",
+              "value": "https://api-sandbox.asaas.com/v3",
+              "type": "string"
+            },
+            {
+              "id": "84367d9f-7f08-527f-920f-f2f0c9dde260",
+              "name": "webhookToken",
+              "value": "replace-with-the-same-32+-character-token-set-in-asaas",
+              "type": "string"
+            },
+            {
+              "id": "44790df5-6c60-53ae-8f5a-8da2285d6f21",
+              "name": "emailFrom",
+              "value": "alerts@example.com",
+              "type": "string"
+            },
+            {
+              "id": "1efb5d8a-4cc1-5d15-9458-c02626a040a7",
+              "name": "emailTo",
+              "value": "finance@example.com",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4fc8d797-c233-5633-a131-396faed27068",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a47d72e8-3cdd-5ebb-9a11-7e315752db4d",
+              "leftValue": "={{ $('Asaas Webhook').first().json.headers['asaas-access-token'] === $('Config').first().json.webhookToken }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "6d183bf3-1271-54ab-aeca-962ab917bc37",
+      "name": "Token Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "noData",
+        "options": {}
+      },
+      "id": "acf2318f-7bde-5bfc-b10d-0c16a99e2620",
+      "name": "Reply 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        580,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "noData",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "73d39340-0981-5f89-a933-6161af8ee145",
+      "name": "Reject 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        580,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "dedupeValue": "={{ $('Asaas Webhook').item.json.body.id }}",
+        "options": {
+          "scope": "workflow",
+          "historySize": 10000
+        }
+      },
+      "id": "4c45e1a0-0084-5fde-b498-a5b67c3dbd6c",
+      "name": "Skip Repeated Events",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        740,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One webhook call = one Asaas event (repeats were removed in the previous node). Keep only failures.\nconst body = $('Asaas Webhook').first().json.body ?? {};\nconst event = body.event ?? '';\nif (!body.id) return [];\n\nconst reasons = {\n  REQUESTED_BY_PAYER_USER: 'Customer cancelled it in their bank app',\n  REQUESTED_BY_RECEIVER_USER: 'Cancelled by your company',\n  ACCOUNT_CLOSED: \"Customer's bank account was closed\",\n  FRAUD_SUSPECTED: 'Fraud suspected by the bank',\n  CONFIRMATION_ERROR: 'Error confirming the authorization',\n  ANALYSIS_EXPIRATION: 'Bank analysis expired',\n  PAYER_DECEASED: 'Payer deceased',\n  RECEIVER_COMPANY_CLOSED: 'Receiving company closed',\n  REQUESTED_BY_COURT_ORDER: 'Court order',\n  ALREADY_CONFIRMED_BY_OTHER_FLOW: 'Already confirmed by another flow',\n  OTHER: 'Other reason',\n};\n\nconst authFail = ['PIX_AUTOMATIC_RECURRING_AUTHORIZATION_CANCELLED',\n  'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_EXPIRED', 'PIX_AUTOMATIC_RECURRING_AUTHORIZATION_REFUSED'];\nconst instrFail = ['PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_REFUSED',\n  'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_CANCELLED'];\n\nif (authFail.includes(event)) {\n  const a = body.authorization ?? {};\n  return [{ json: { event, kind: 'authorization', authorizationId: a.id, status: a.status,\n    value: a.value, frequency: a.frequency, customerId: a.customerId, paymentId: null,\n    reason: reasons[a.cancellationReason] ?? (a.cancellationReason || event.split('_').pop()) } }];\n}\nif (instrFail.includes(event)) {\n  const i = body.paymentInstruction ?? {};\n  return [{ json: { event, kind: 'payment instruction', authorizationId: i.authorization?.id,\n    status: i.status, dueDate: i.dueDate, customerId: null, paymentId: i.paymentId,\n    reason: `Scheduled debit ${String(i.status || '').toLowerCase()}` } }];\n}\nreturn [];"
+      },
+      "id": "1f3d094f-048e-5b08-9d8b-e8a8d3e30f59",
+      "name": "Keep Failures Only",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "45a7f14d-74ec-5e03-a608-d6f9442ac7f6",
+              "leftValue": "={{ Boolean($json.paymentId) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "cc03848b-120f-55e6-b72c-53d7b5b06642",
+      "name": "From a Payment?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Config').first().json.asaasBaseUrl }}/payments/{{ $json.paymentId }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "n8n-asaas-template/1.0"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0cb92ee1-6f68-541e-83c4-7415b146cb75",
+      "name": "Get Payment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1240,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "32d3f08c-3be7-5f62-b233-efe0421d83b6",
+              "name": "customerId",
+              "value": "={{ $json.customer }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a25adc9a-128f-5b6b-a8ef-88d82bc4ae67",
+      "name": "Use Payment Customer",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1420,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Config').first().json.asaasBaseUrl }}/customers/{{ $json.customerId }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "n8n-asaas-template/1.0"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e4aeb7ff-1100-5fb0-9a17-2bb9d28e8c5d",
+      "name": "Get Customer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Runs once per alert. $json is the Asaas customer.\nconst e = $('Keep Failures Only').item.json;\nconst c = $json;\nconst what = e.kind === 'authorization'\n  ? `The Pix Automático authorization <b>${e.authorizationId}</b> is now <b>${e.status}</b>.`\n  : `The scheduled Pix Automático debit${e.dueDate ? ' due ' + e.dueDate : ''} was <b>${e.status}</b>.`;\nreturn { json: {\n  subject: `Pix Automático failure: ${c.name ?? 'customer'} — ${e.reason}`,\n  html: `<p>${what}</p>\n<p><b>Customer:</b> ${c.name ?? '?'} · ${c.email ?? 'no email'} · ${c.mobilePhone ?? c.phone ?? 'no phone'}<br>\n<b>Reason:</b> ${e.reason}<br>\n${e.value ? `<b>Value:</b> R$ ${Number(e.value).toFixed(2).replace('.', ',')} (${e.frequency ?? ''})<br>` : ''}\n<b>Event:</b> ${e.event}</p>\n<p>Next step: contact the customer and send a new Pix Automático authorization or a one-off payment link.</p>`,\n} };",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "28aba286-48cd-5a58-8b30-ff71511cae9f",
+      "name": "Build Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $('Config').first().json.emailFrom }}",
+        "toEmail": "={{ $('Config').first().json.emailTo }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {}
+      },
+      "id": "0d4925ff-e57a-535b-bdf3-4914a2294084",
+      "name": "Email Alert",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1980,
+        -60
+      ]
+    }
+  ],
+  "connections": {
+    "Asaas Webhook": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Token Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Token Valid?": {
+      "main": [
+        [
+          {
+            "node": "Reply 200",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject 401",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply 200": {
+      "main": [
+        [
+          {
+            "node": "Skip Repeated Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip Repeated Events": {
+      "main": [
+        [
+          {
+            "node": "Keep Failures Only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep Failures Only": {
+      "main": [
+        [
+          {
+            "node": "From a Payment?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "From a Payment?": {
+      "main": [
+        [
+          {
+            "node": "Get Payment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Payment": {
+      "main": [
+        [
+          {
+            "node": "Use Payment Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use Payment Customer": {
+      "main": [
+        [
+          {
+            "node": "Get Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Customer": {
+      "main": [
+        [
+          {
+            "node": "Build Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Alert": {
+      "main": [
+        [
+          {
+            "node": "Email Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

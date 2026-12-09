@@ -1,0 +1,963 @@
+{
+  "name": "Score Asaas subscribers for churn risk and send AI-drafted retention emails after your approval",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Churn-risk radar for Asaas subscriptions\n\n### How it works\nLate payments usually come before a cancellation. Every Monday this workflow finds the subscribers who are drifting and drafts a personal retention email that only goes out after you approve it.\n\n1. Lists active subscriptions in Asaas (all pages) and loops over them in small batches, pulling each payment history with a pause between calls.\n2. Scores each subscriber from 0 to 100: late payments, open overdue charges, refunds or chargebacks, a recent delay and a change of payment method.\n3. Above your threshold, it skips anyone contacted in the last `cooldownDays` (an n8n Data Table remembers every decision).\n4. An LLM drafts the email in Portuguese with your offer, never mentioning scores.\n5. You get an approval email with the reasons and the draft. Approve and it is sent; decline and it is logged as skipped.\n\n### Setup\n- Create a Data Table named `churn_contacts` with columns `subscription_id, customer_id, score, decision, contacted_at`.\n- Credentials: **Header Auth** (Name `access_token`) for Asaas, **OpenAI**, **SMTP**.\n- Fill **Config**: threshold, history window, cooldown, your email and the offer.\n\n### Customization\nChange the weights in **Score Customers**, ask for approval in Slack or Telegram, or send the email through Gmail.",
+        "height": 1000,
+        "width": 560
+      },
+      "id": "3b47fbaf-e3da-550d-bc68-abf9e75304f7",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -680,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Collect payment history\nAll active subscriptions, then each history in batches of 5 with a 1-second pause (Asaas rate limit).",
+        "height": 520,
+        "width": 1180
+      },
+      "id": "3214a892-b320-51f6-b1af-3f5b5b6a2bef",
+      "name": "Section Collect",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Score and filter\nScore 0-100, keep those above the threshold, look up the email and skip anyone contacted during the cooldown.",
+        "height": 520,
+        "width": 900
+      },
+      "id": "75ed518f-87ae-55d2-931e-eb4cf35ad6d2",
+      "name": "Section Score",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1160,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Draft with AI\nStructured output (subject + HTML body). The prompt forbids mentioning scores or delays.",
+        "height": 720,
+        "width": 560
+      },
+      "id": "ba5ecaf3-5782-549d-8cc6-cdf8d6258af7",
+      "name": "Section Draft",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2100,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## You decide\nNothing reaches the customer without your click. Every decision is stored so the cooldown works.",
+        "height": 520,
+        "width": 900
+      },
+      "id": "347528d0-fd60-5ee1-af51-71ced2fa9416",
+      "name": "Section Approve",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2700,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ⚠️ Email to your customer\n**Send Retention Email** writes to real subscribers after approval. Read the draft before you click Approve.",
+        "height": 240,
+        "width": 440,
+        "color": 3
+      },
+      "id": "0ed0b4d8-6f20-5dab-8d37-befdcfb2bc8a",
+      "name": "Warning",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2700,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "d0f22797-5838-51d0-8441-560e0f1e2d2d",
+      "name": "Every Monday at 8am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "93930265-5c28-5563-af87-b8bd768feb47",
+              "name": "asaasBaseUrl",
+              "value": "https://api-sandbox.asaas.com/v3",
+              "type": "string"
+            },
+            {
+              "id": "e4775983-1b72-5543-8ec9-334d281ec6a7",
+              "name": "riskThreshold",
+              "value": 60,
+              "type": "number"
+            },
+            {
+              "id": "426d4cef-01b6-55e1-a333-fb55c96174d2",
+              "name": "historyMonths",
+              "value": 6,
+              "type": "number"
+            },
+            {
+              "id": "4e90eeda-e60f-50dc-bd2e-b0f71ed350db",
+              "name": "cooldownDays",
+              "value": 30,
+              "type": "number"
+            },
+            {
+              "id": "32b621e8-6dd6-5afd-985b-ac6e61536767",
+              "name": "companyName",
+              "value": "Your Company",
+              "type": "string"
+            },
+            {
+              "id": "e7606975-a52a-5767-b762-1ebacf6a9e48",
+              "name": "ownerEmail",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "c3ce6f22-227b-5704-adcb-c9dfcb6b1675",
+              "name": "emailFrom",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "2c886fcb-37be-54c4-9ec3-dc9abbffe7b1",
+              "name": "offer",
+              "value": "20% off your next month",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2d85c37e-3672-5ec0-99e2-8a0350d5756a",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Config').first().json.asaasBaseUrl }}/subscriptions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "n8n-asaas-template/1.0"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "offset",
+                    "value": "={{ $pageCount * 100 }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ $response.body.hasMore === false }}",
+              "limitPagesFetched": true,
+              "maxRequests": 20
+            }
+          }
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "status",
+              "value": "ACTIVE"
+            },
+            {
+              "name": "limit",
+              "value": "100"
+            }
+          ]
+        }
+      },
+      "id": "5a9ae2eb-e9bc-5dfd-aa87-5b30604453b0",
+      "name": "Get Active Subscriptions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        420,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per subscription (the HTTP node returns one item per page).\nconst out = [];\nfor (const it of $input.all()) for (const s of it.json.data || []) out.push({ json: s });\nreturn out;\n"
+      },
+      "id": "3a718fda-64d2-505f-b866-97c1dca19c8d",
+      "name": "Split Subscriptions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 5,
+        "options": {}
+      },
+      "id": "fdf53f9a-910c-5d2e-96f8-eba58751902c",
+      "name": "Loop Over Subscriptions",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        860,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Config').first().json.asaasBaseUrl }}/payments",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "n8n-asaas-template/1.0"
+            }
+          ]
+        },
+        "options": {},
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "subscription",
+              "value": "={{ $json.id }}"
+            },
+            {
+              "name": "limit",
+              "value": "100"
+            }
+          ]
+        }
+      },
+      "id": "aeaeda96-5403-55fb-b177-1bd52979da29",
+      "name": "Get Payment History",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        860,
+        180
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "amount": 1,
+        "unit": "seconds"
+      },
+      "id": "abc0b6dc-c1af-5e98-9342-ee1b7c298815",
+      "name": "Pause 1s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1060,
+        180
+      ],
+      "webhookId": "eb849f29-1b04-5f9c-83ef-af21dbf8c91d"
+    },
+    {
+      "parameters": {
+        "jsCode": "function addDays(iso, n) { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }\nfunction addMonths(iso, n) { const d = new Date(iso + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); }\nfunction scoreSubscription(sub, payments, today, historyMonths) {\n  const since = addMonths(today, -historyMonths);\n  const ps = (payments || []).filter((p) => p && p.dueDate && p.dueDate >= since && p.dueDate <= today);\n  let score = 0;\n  const reasons = [];\n  const late = ps.filter((p) => p.paymentDate && p.paymentDate > p.dueDate);\n  const overdue = ps.filter((p) => p.status === 'OVERDUE');\n  const disputes = ps.filter((p) => /^(REFUND|CHARGEBACK)/.test(p.status || ''));\n  if (late.length) { score += 15 * late.length; reasons.push(`${late.length} late payment${late.length > 1 ? 's' : ''}`); }\n  if (overdue.length) { score += 25 * overdue.length; reasons.push(`${overdue.length} open overdue`); }\n  if (disputes.length) { score += 10 * disputes.length; reasons.push(`${disputes.length} refund or chargeback`); }\n  const lastLate = late.map((p) => p.paymentDate).sort().pop();\n  if (lastLate && lastLate >= addDays(today, -30)) { score += 10; reasons.push('late in the last 30 days'); }\n  const recent = ps.slice().sort((a, b) => (a.dueDate < b.dueDate ? 1 : -1)).slice(0, 3);\n  if (recent.length === 3 && new Set(recent.map((p) => p.billingType)).size > 1) { score += 10; reasons.push('changed payment method'); }\n  return { subscription_id: sub.id, customer: sub.customer, value: sub.value, score: Math.min(100, score), reasons };\n}\n// --- n8n glue ---\nconst cfg = $('Config').first().json;\nconst today = $now.toFormat('yyyy-MM-dd');\nconst bySub = {};\nfor (const it of $input.all()) for (const p of it.json.data || []) (bySub[p.subscription] = bySub[p.subscription] || []).push(p);\nreturn $('Split Subscriptions').all().map((s) => ({ json: scoreSubscription(s.json, bySub[s.json.id] || [], today, Number(cfg.historyMonths) || 6) }));\n"
+      },
+      "id": "dcca24cd-cf77-5102-861d-4983f60c77fd",
+      "name": "Score Customers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1220,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "32791606-4d00-5708-9180-2b5201f56652",
+              "leftValue": "={{ $json.score }}",
+              "rightValue": "={{ $('Config').first().json.riskThreshold }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "428fea33-885d-5d53-b5f8-a93a386feb16",
+      "name": "Above Threshold",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1420,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Config').first().json.asaasBaseUrl }}/customers/{{ $json.customer }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "n8n-asaas-template/1.0"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5d942251-1712-5936-85ff-46b86dee44b5",
+      "name": "Get Customer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1620,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "churn_contacts"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "subscription_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Above Threshold').item.json.subscription_id }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "b855a28f-5615-5557-8f49-b1220901c512",
+      "name": "Find Last Contact",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1820,
+        -60
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "function addDays(iso, n) { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }\nfunction addMonths(iso, n) { const d = new Date(iso + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); }\nfunction cooldownOk(lastContactedAt, today, cooldownDays) {\n  if (!lastContactedAt) return true;\n  return String(lastContactedAt).slice(0, 10) <= addDays(today, -cooldownDays);\n}\n// --- n8n glue ---\nconst cfg = $('Config').first().json;\nconst today = $now.toFormat('yyyy-MM-dd');\nconst last = {};\nfor (const it of $input.all()) {\n  const j = it.json;\n  if (!j.subscription_id) continue;\n  const t = String(j.contacted_at || '');\n  if (!last[j.subscription_id] || t > last[j.subscription_id]) last[j.subscription_id] = t;\n}\nconst cooldownDays = cfg.cooldownDays === '' || cfg.cooldownDays == null ? 30 : Number(cfg.cooldownDays); // 0 = no cooldown\nconst subs = $('Above Threshold').all(), custs = $('Get Customer').all();\nconst out = [];\nsubs.forEach((s, i) => {\n  const c = (custs[i] || {}).json || {};\n  if (!c.email) return; // nobody to write to\n  if (cooldownOk(last[s.json.subscription_id], today, cooldownDays))\n    out.push({ json: { ...s.json, reasons_text: (s.json.reasons || []).join(', '), name: c.name || '', email: c.email } });\n});\nreturn out;\n"
+      },
+      "id": "4eebcef5-2b5f-57ae-a8d8-f41f9da661f7",
+      "name": "Cooldown Check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Write a short retention email in Brazilian Portuguese from {{ $('Config').first().json.companyName }} to {{ $json.name }}, who pays R$ {{ $json.value }} per cycle.\nPrivate context for you only: {{ $json.reasons_text }}. Never mention it directly, and never mention any score, risk, analysis or late payments.\nTone: warm, human, no pressure, at most 120 words. Mention this offer: {{ $('Config').first().json.offer }}. Invite the customer to reply if something is not working for them.\nReturn a subject and body_html (simple <p> paragraphs, no images, no links you invented).",
+        "hasOutputParser": true
+      },
+      "id": "6675b0aa-5eae-5d5b-a5c7-f3c9a27b8df0",
+      "name": "Draft Retention Email",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        2220,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "69f39313-1409-5887-9d55-47397dc4aa20",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        2160,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "schemaType": "fromJson",
+        "jsonSchemaExample": "{\n  \"subject\": \"A special offer for you\",\n  \"body_html\": \"<p>Hi Ana,</p><p>...</p>\"\n}"
+      },
+      "id": "d09da32f-3dad-5e01-b905-222d5f6f4f7f",
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        2380,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "fromEmail": "={{ $('Config').first().json.emailFrom }}",
+        "toEmail": "={{ $('Config').first().json.ownerEmail }}",
+        "subject": "=Approve retention email for {{ $('Cooldown Check').item.json.name }}?",
+        "message": "=<p><b>{{ $('Cooldown Check').item.json.name }}</b> ({{ $('Cooldown Check').item.json.email }}) - R$ {{ $('Cooldown Check').item.json.value }}</p><p>Score {{ $('Cooldown Check').item.json.score }}: {{ $('Cooldown Check').item.json.reasons_text }}</p><hr><p><b>{{ $json.output.subject }}</b></p>{{ $json.output.body_html }}",
+        "responseType": "approval",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Send it",
+            "disapproveLabel": "Skip"
+          }
+        },
+        "options": {}
+      },
+      "id": "ca8e78e9-1f09-583c-bbf5-68fdff52dd1a",
+      "name": "Ask Owner Approval",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2760,
+        -60
+      ],
+      "webhookId": "751a35df-ff21-547f-85ec-7fe336ebf890"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4615ecd6-5508-5313-b4e4-920d9604323f",
+              "leftValue": "={{ $json.data.approved }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8fe6a884-c2a7-5487-afc5-79bfd01e10fb",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2980,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $('Config').first().json.emailFrom }}",
+        "toEmail": "={{ $('Cooldown Check').item.json.email }}",
+        "subject": "={{ $('Draft Retention Email').item.json.output.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $('Draft Retention Email').item.json.output.body_html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "8c0c66ad-acae-5fe0-b737-77feec4ce1f7",
+      "name": "Send Retention Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        3200,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "churn_contacts"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "subscription_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Cooldown Check').item.json.subscription_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "subscription_id": "={{ $('Cooldown Check').item.json.subscription_id }}",
+            "customer_id": "={{ $('Cooldown Check').item.json.customer }}",
+            "score": "={{ $('Cooldown Check').item.json.score }}",
+            "decision": "sent",
+            "contacted_at": "={{ $now.toFormat('yyyy-MM-dd') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "subscription_id",
+              "displayName": "subscription_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "customer_id",
+              "displayName": "customer_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decision",
+              "displayName": "decision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "contacted_at",
+              "displayName": "contacted_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4ff5199c-afd4-5ff6-bbef-b4c21f766c93",
+      "name": "Record Contact",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3420,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "churn_contacts"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "subscription_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Cooldown Check').item.json.subscription_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "subscription_id": "={{ $('Cooldown Check').item.json.subscription_id }}",
+            "customer_id": "={{ $('Cooldown Check').item.json.customer }}",
+            "score": "={{ $('Cooldown Check').item.json.score }}",
+            "decision": "skipped",
+            "contacted_at": "={{ $now.toFormat('yyyy-MM-dd') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "subscription_id",
+              "displayName": "subscription_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "customer_id",
+              "displayName": "customer_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decision",
+              "displayName": "decision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "contacted_at",
+              "displayName": "contacted_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e50c89ce-5901-5c0f-b81a-4a422659d83a",
+      "name": "Record Skip",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3200,
+        60
+      ]
+    }
+  ],
+  "connections": {
+    "Every Monday at 8am": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Get Active Subscriptions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Active Subscriptions": {
+      "main": [
+        [
+          {
+            "node": "Split Subscriptions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Subscriptions": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Subscriptions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Subscriptions": {
+      "main": [
+        [
+          {
+            "node": "Score Customers",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Payment History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Payment History": {
+      "main": [
+        [
+          {
+            "node": "Pause 1s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pause 1s": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Subscriptions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score Customers": {
+      "main": [
+        [
+          {
+            "node": "Above Threshold",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Above Threshold": {
+      "main": [
+        [
+          {
+            "node": "Get Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Customer": {
+      "main": [
+        [
+          {
+            "node": "Find Last Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Last Contact": {
+      "main": [
+        [
+          {
+            "node": "Cooldown Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cooldown Check": {
+      "main": [
+        [
+          {
+            "node": "Draft Retention Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Retention Email": {
+      "main": [
+        [
+          {
+            "node": "Ask Owner Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Owner Approval": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Send Retention Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record Skip",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Retention Email": {
+      "main": [
+        [
+          {
+            "node": "Record Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Draft Retention Email",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Draft Retention Email",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

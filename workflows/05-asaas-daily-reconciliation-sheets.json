@@ -1,0 +1,774 @@
+{
+  "name": "Reconcile Asaas payments with your invoice list in Google Sheets and email the exceptions",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Reconcile Asaas payments with your invoice list\n\n### How it works\nEvery morning this workflow checks what Asaas received yesterday against the invoices you keep in Google Sheets (or export from your ERP) and tells you only what needs attention.\n\n1. Fetches yesterday's received payments from Asaas (all pages) and reads your **Invoices** tab at the same time.\n2. Matches each payment to an invoice by `externalReference` = `invoice_id`, with a tolerance in cents.\n3. Sorts every payment into **matched**, **amount_mismatch**, **unknown_payment**, **duplicate_payment** or **already_paid**, and computes the Asaas fee of each one.\n4. Matched invoices are marked `paid`. Exceptions go to an **Exceptions** tab and to one summary email. A daily line is saved in **Daily Summary**.\n5. If Asaas cannot be reached, you get an alert instead of a silent empty report.\n\n### Setup\n- Create a sheet with tabs **Invoices** (`invoice_id, customer_email, amount, due_date, status`), **Exceptions** and **Daily Summary** (header row only).\n- When you create charges in Asaas, set `externalReference` to your invoice id.\n- Credentials: **Header Auth** (Name `access_token`) for Asaas, **Google Sheets**, **SMTP**.\n- Fill **Config**.\n\n### Customization\nChange the period in **Config**, or point the invoice source to Postgres or Airtable.",
+        "height": 980,
+        "width": 560
+      },
+      "id": "50fedf0b-7b63-5a21-b3a5-8499058eb6a4",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -680,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Collect both sides\nYesterday's Asaas receipts (all pages) and your invoice list, read in parallel. A failed Asaas call does not stop the run.",
+        "height": 560,
+        "width": 680
+      },
+      "id": "f2125ee8-e43f-56bb-a6fd-83b30cb42507",
+      "name": "Section Collect",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Match and classify\nOne row per payment: matched, amount_mismatch, unknown_payment, duplicate_payment or already_paid, with the fee.",
+        "height": 560,
+        "width": 460
+      },
+      "id": "63101113-0220-535c-8f04-a57a02ec8d79",
+      "name": "Section Match",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        660,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Act on each row\nMatched invoices are marked paid, exceptions are logged, a fetch error sends an alert.",
+        "height": 520,
+        "width": 720
+      },
+      "id": "65ef0fab-7590-528c-a5c9-672e4c7e6fa1",
+      "name": "Section Act",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1160,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Daily report\nOne summary line per day (upsert by date) and one email only when there are exceptions.",
+        "height": 380,
+        "width": 900
+      },
+      "id": "fbc671e9-0f05-53eb-ae26-bb4c49dda93c",
+      "name": "Section Report",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1160,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ⚠️ Writes to your sheet\n**Mark Invoice Paid** changes the status of your invoices. Run it on a copy of the sheet first.",
+        "height": 300,
+        "width": 380,
+        "color": 3
+      },
+      "id": "6da182c4-a991-52a9-80af-d4b3a9562b53",
+      "name": "Warning",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1920,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      },
+      "id": "11a40b80-1aff-58f1-9b14-c6c0764f6875",
+      "name": "Every day at 6am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f6a2798e-5f39-50e7-8cce-cd726d17d6ab",
+              "name": "asaasBaseUrl",
+              "value": "https://api-sandbox.asaas.com/v3",
+              "type": "string"
+            },
+            {
+              "id": "3faec735-1ab6-5eba-9d46-b2b9234d9bd4",
+              "name": "sheetUrl",
+              "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit",
+              "type": "string"
+            },
+            {
+              "id": "de9702c5-8a21-5cae-b66b-3c516bbcfd17",
+              "name": "periodStart",
+              "value": "={{ $now.minus({ days: 1 }).toFormat('yyyy-MM-dd') }}",
+              "type": "string"
+            },
+            {
+              "id": "2f5af4f4-98c9-56fc-9e3f-609e85557d88",
+              "name": "periodEnd",
+              "value": "={{ $now.minus({ days: 1 }).toFormat('yyyy-MM-dd') }}",
+              "type": "string"
+            },
+            {
+              "id": "4793dfa1-9994-5cd6-abbe-1b20b57a4748",
+              "name": "toleranceCents",
+              "value": 1,
+              "type": "number"
+            },
+            {
+              "id": "e447cfc9-24aa-5209-833c-baa7d31ac9a9",
+              "name": "emailFrom",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "c735447b-9085-5d4c-8dae-bfcd2f64d5e3",
+              "name": "emailTo",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f96c0ad8-25f0-50cd-811e-da970b5fef9d",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Config').first().json.asaasBaseUrl }}/payments",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "n8n-asaas-template/1.0"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "offset",
+                    "value": "={{ $pageCount * 100 }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ $response.body.hasMore === false }}",
+              "limitPagesFetched": true,
+              "maxRequests": 20
+            }
+          }
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "paymentDate[ge]",
+              "value": "={{ $('Config').first().json.periodStart }}"
+            },
+            {
+              "name": "paymentDate[le]",
+              "value": "={{ $('Config').first().json.periodEnd }}"
+            },
+            {
+              "name": "limit",
+              "value": "100"
+            }
+          ]
+        }
+      },
+      "id": "e40191cd-0879-5867-8425-e1d580415d02",
+      "name": "Get Received Payments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        420,
+        -120
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $('Config').first().json.sheetUrl }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Invoices"
+        },
+        "filtersUI": {},
+        "options": {}
+      },
+      "id": "ed3d13a0-8882-5fc9-9aa8-ab89ae6949f9",
+      "name": "Read Invoices",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        420,
+        120
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {},
+      "id": "fff64872-c94c-5bfb-b360-9a4bc33ad902",
+      "name": "Wait for Both",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        700,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "function r2(x) { return Math.round((Number(x) || 0) * 100) / 100; }\nfunction num(x) { return typeof x === 'number' ? x : Number(String(x ?? '').replace(',', '.')); }\nfunction reconcile(payments, invoices, toleranceCents) {\n  const tol = (Number(toleranceCents) || 0) / 100 + 1e-9;\n  const inv = {};\n  for (const i of invoices) if (i && i.invoice_id !== undefined && i.invoice_id !== '') inv[String(i.invoice_id)] = i;\n  const settled = {};\n  const rows = [];\n  for (const p of payments) {\n    const ref = p.externalReference == null ? '' : String(p.externalReference);\n    const i = ref ? inv[ref] : undefined;\n    const st = i ? String(i.status ?? '').trim().toLowerCase() : '';\n    const known = i && (st === 'open' || st === 'paid');\n    const net = p.netValue == null ? num(p.value) : num(p.netValue);\n    const base = {\n      invoice_id: ref, payment_id: p.id, expected: known ? r2(num(i.amount)) : '', received: r2(num(p.value)),\n      fee: r2(num(p.value) - net), net: r2(net), payment_date: p.paymentDate || '', customer_email: known ? (i.customer_email || '') : '',\n    };\n    let category, detail = '';\n    if (!known) { category = 'unknown_payment'; detail = ref ? 'No open invoice with this reference' : 'Payment without externalReference'; }\n    else if (st === 'paid') { category = 'already_paid'; detail = 'Invoice was already marked as paid'; }\n    else if (settled[ref]) { category = 'duplicate_payment'; detail = 'Another payment already settled this invoice'; }\n    else if (Math.abs(num(p.value) - num(i.amount)) > tol) { category = 'amount_mismatch'; detail = `Expected ${r2(num(i.amount))}, received ${r2(num(p.value))}`; }\n    else category = 'matched';\n    if (known && st === 'open') settled[ref] = true;\n    rows.push({ category, ...base, detail });\n  }\n  return rows;\n}\nfunction summarize(rows, date) {\n  const real = rows.filter((r) => r.category !== 'fetch_error' && r.category !== 'no_activity');\n  return {\n    date,\n    matched: real.filter((r) => r.category === 'matched').length,\n    exceptions: real.filter((r) => r.category !== 'matched').length,\n    received_total: r2(real.reduce((s, r) => s + (Number(r.received) || 0), 0)),\n    fees_total: r2(real.reduce((s, r) => s + (Number(r.fee) || 0), 0)),\n  };\n}\n// --- n8n glue ---\nconst cfg = $('Config').first().json;\nconst payments = [], invoices = [], errors = [];\nfor (const it of $('Get Received Payments').all()) {\n  const j = it.json;\n  if (j.error) errors.push(j.error.message || JSON.stringify(j.error));\n  else if (Array.isArray(j.data)) payments.push(...j.data);\n}\nfor (const it of $('Read Invoices').all()) if (it.json.invoice_id !== undefined) invoices.push(it.json);\nconst paid = payments.filter((p) => ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'].includes(p.status));\nconst rows = errors.length ? [] : reconcile(paid, invoices, cfg.toleranceCents);\nfor (const e of errors) rows.push({ category: 'fetch_error', detail: String(e) });\nif (!rows.length) rows.push({ category: 'no_activity', detail: 'No payments received in the period' });\nreturn rows.map((r) => ({ json: r }));\n"
+      },
+      "id": "04092be1-4b35-5f8b-9d15-3cd9353f2400",
+      "name": "Reconcile",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "24d96717-55d3-555c-9f34-c527f3d6c5b6",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "matched",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "matched"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "4c199112-ef81-57ff-876c-8aaa39ef2af1",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "fetch_error",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "fetch_error"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "eaf6d04c-4b21-5394-afce-8d8fdc2b9ab5",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "no_activity",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "no_activity"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "exception"
+        }
+      },
+      "id": "abe91f90-073b-5abd-b11f-9fccd27f39cd",
+      "name": "Route by Category",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1200,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "63fa834f-5108-52a5-ac2c-02c6a7b45dd4",
+              "name": "invoice_id",
+              "value": "={{ $json.invoice_id }}",
+              "type": "string"
+            },
+            {
+              "id": "a03de568-8c91-5634-8e30-b0da1a2caf3c",
+              "name": "status",
+              "value": "paid",
+              "type": "string"
+            },
+            {
+              "id": "ab8902b6-1ab6-5a2a-b7f2-2056c8611c61",
+              "name": "paid_at",
+              "value": "={{ $json.payment_date }}",
+              "type": "string"
+            },
+            {
+              "id": "6136286f-889b-56d7-86f3-f7da5d8fa21b",
+              "name": "payment_id",
+              "value": "={{ $json.payment_id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1e09fa00-3f8c-50a6-bae8-5a273ea83085",
+      "name": "Prepare Paid Update",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1440,
+        -340
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $('Config').first().json.sheetUrl }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Invoices"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "invoice_id"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "1a2ffb09-a136-5ea5-b74c-acb31e31bc1e",
+      "name": "Mark Invoice Paid",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1660,
+        -340
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $('Config').first().json.emailFrom }}",
+        "toEmail": "={{ $('Config').first().json.emailTo }}",
+        "subject": "=Asaas reconciliation failed ({{ $('Config').first().json.periodEnd }})",
+        "emailFormat": "html",
+        "html": "=<p>The workflow could not read payments from Asaas.</p><p>{{ $json.detail }}</p><p>Nothing was marked as paid. Check the API key and run it again.</p>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "25e04f8c-603c-5617-8393-81ba1575540d",
+      "name": "Alert Fetch Error",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1440,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $('Config').first().json.sheetUrl }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Exceptions"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "e8214dd3-0765-5dac-a142-61c4f3886fad",
+      "name": "Log Exception",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1440,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "function r2(x) { return Math.round((Number(x) || 0) * 100) / 100; }\nfunction num(x) { return typeof x === 'number' ? x : Number(String(x ?? '').replace(',', '.')); }\nfunction reconcile(payments, invoices, toleranceCents) {\n  const tol = (Number(toleranceCents) || 0) / 100 + 1e-9;\n  const inv = {};\n  for (const i of invoices) if (i && i.invoice_id !== undefined && i.invoice_id !== '') inv[String(i.invoice_id)] = i;\n  const settled = {};\n  const rows = [];\n  for (const p of payments) {\n    const ref = p.externalReference == null ? '' : String(p.externalReference);\n    const i = ref ? inv[ref] : undefined;\n    const st = i ? String(i.status ?? '').trim().toLowerCase() : '';\n    const known = i && (st === 'open' || st === 'paid');\n    const net = p.netValue == null ? num(p.value) : num(p.netValue);\n    const base = {\n      invoice_id: ref, payment_id: p.id, expected: known ? r2(num(i.amount)) : '', received: r2(num(p.value)),\n      fee: r2(num(p.value) - net), net: r2(net), payment_date: p.paymentDate || '', customer_email: known ? (i.customer_email || '') : '',\n    };\n    let category, detail = '';\n    if (!known) { category = 'unknown_payment'; detail = ref ? 'No open invoice with this reference' : 'Payment without externalReference'; }\n    else if (st === 'paid') { category = 'already_paid'; detail = 'Invoice was already marked as paid'; }\n    else if (settled[ref]) { category = 'duplicate_payment'; detail = 'Another payment already settled this invoice'; }\n    else if (Math.abs(num(p.value) - num(i.amount)) > tol) { category = 'amount_mismatch'; detail = `Expected ${r2(num(i.amount))}, received ${r2(num(p.value))}`; }\n    else category = 'matched';\n    if (known && st === 'open') settled[ref] = true;\n    rows.push({ category, ...base, detail });\n  }\n  return rows;\n}\nfunction summarize(rows, date) {\n  const real = rows.filter((r) => r.category !== 'fetch_error' && r.category !== 'no_activity');\n  return {\n    date,\n    matched: real.filter((r) => r.category === 'matched').length,\n    exceptions: real.filter((r) => r.category !== 'matched').length,\n    received_total: r2(real.reduce((s, r) => s + (Number(r.received) || 0), 0)),\n    fees_total: r2(real.reduce((s, r) => s + (Number(r.fee) || 0), 0)),\n  };\n}\n// --- n8n glue ---\nreturn [{ json: summarize($input.all().map((i) => i.json), $('Config').first().json.periodEnd) }];\n"
+      },
+      "id": "ceb959a6-f3aa-5f5f-b7fe-ff42d372bce9",
+      "name": "Summarize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $('Config').first().json.sheetUrl }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Daily Summary"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "date"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "cf64802a-2df1-5545-8ba7-abbd49cd1950",
+      "name": "Save Daily Summary",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1440,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "77141c41-d929-5623-b588-280a9c6691ff",
+              "leftValue": "={{ $json.exceptions > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5bbd5e5d-80b1-581a-aad8-a6bd3151c32a",
+      "name": "Any Exceptions?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1440,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "function esc(s) { return String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }\nfunction buildEmail(rows, summary) {\n  const ex = rows.filter((r) => !['matched', 'fetch_error', 'no_activity'].includes(r.category));\n  const tr = ex.map((r) => `<tr><td>${esc(r.category)}</td><td>${esc(r.invoice_id)}</td><td>${esc(r.payment_id)}</td><td>${esc(r.expected)}</td><td>${esc(r.received)}</td><td>${esc(r.detail)}</td></tr>`).join('');\n  return {\n    subject: `Reconciliation ${summary.date}: ${ex.length} exception(s)`,\n    html: `<p>${summary.matched} payment(s) matched, ${ex.length} need attention. Received ${summary.received_total}, Asaas fees ${summary.fees_total}.</p>`\n      + `<table border=\"1\" cellpadding=\"4\" cellspacing=\"0\"><tr><th>Category</th><th>Invoice</th><th>Payment</th><th>Expected</th><th>Received</th><th>Detail</th></tr>${tr}</table>`,\n  };\n}\n// --- n8n glue ---\nreturn [{ json: buildEmail($('Reconcile').all().map((i) => i.json), $input.first().json) }];\n"
+      },
+      "id": "315abc00-bfdc-5e96-90bf-5bacd848872e",
+      "name": "Build Exception Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1660,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $('Config').first().json.emailFrom }}",
+        "toEmail": "={{ $('Config').first().json.emailTo }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "4246b6e1-03ae-5ffd-9524-8c04edfb4f25",
+      "name": "Email Exceptions",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1880,
+        240
+      ]
+    }
+  ],
+  "connections": {
+    "Every day at 6am": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Get Received Payments",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read Invoices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Received Payments": {
+      "main": [
+        [
+          {
+            "node": "Wait for Both",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Invoices": {
+      "main": [
+        [
+          {
+            "node": "Wait for Both",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Wait for Both": {
+      "main": [
+        [
+          {
+            "node": "Reconcile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconcile": {
+      "main": [
+        [
+          {
+            "node": "Route by Category",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Summarize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Category": {
+      "main": [
+        [
+          {
+            "node": "Prepare Paid Update",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Fetch Error",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [],
+        [
+          {
+            "node": "Log Exception",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Paid Update": {
+      "main": [
+        [
+          {
+            "node": "Mark Invoice Paid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize": {
+      "main": [
+        [
+          {
+            "node": "Any Exceptions?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Save Daily Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Exceptions?": {
+      "main": [
+        [
+          {
+            "node": "Build Exception Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Exception Email": {
+      "main": [
+        [
+          {
+            "node": "Email Exceptions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

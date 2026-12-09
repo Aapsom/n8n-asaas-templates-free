@@ -1,0 +1,333 @@
+{
+  "name": "Track Asaas delinquency in Google Sheets (daily snapshot with aging buckets)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Track Asaas delinquency in Google Sheets (daily snapshot with aging buckets)\n\n### How it works\nAsaas shows payments one by one. This workflow turns them into a simple dashboard you can chart or share with your accountant.\n\n1. Every morning, lists all payments due in the last N days (default 90), across all pages.\n2. Writes one row per payment to the **Payments** sheet, updated by `payment_id`, with status, days overdue and an aging bucket (`1-15`, `16-30`, `31-60`, `60+`).\n3. Keeps one row per day in **Daily Summary** (re-runs update today's row): amount due, received, overdue, delinquency rate and overdue amount per bucket.\n\nRe-running the same day only updates rows, it never duplicates payments.\n\n### Setup\n- Credentials: **Header Auth** with Name `access_token` and your Asaas API key, plus Google Sheets.\n- Create a spreadsheet with two empty sheets named **Payments** and **Daily Summary**, with these headers in row 1:\n  - Payments: `payment_id`, `customer_id`, `description`, `billing_type`, `value`, `due_date`, `status`, `payment_date`, `days_overdue`, `aging_bucket`, `invoice_url`, `updated_at`\n  - Daily Summary: `date`, `payments`, `amount_due`, `amount_received`, `amount_overdue`, `delinquency_rate_pct`, `overdue_1_15`, `overdue_16_30`, `overdue_31_60`, `overdue_60_plus`\n- Paste the spreadsheet URL in **Config**.\n\n### Customization\nChange `lookbackDays`. Add a weekly email with the summary row.",
+        "height": 900,
+        "width": 560
+      },
+      "id": "010f03a0-1068-5dd8-9341-28db59cc913d",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -480
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Fetch payments\nEverything due in the look-back window, all pages.",
+        "height": 360,
+        "width": 700,
+        "color": 7
+      },
+      "id": "6cb6af88-940d-56c2-b467-8679e5856e48",
+      "name": "Section Fetch",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Write the dashboard\nPayments are upserted by `payment_id`; the summary keeps one row per date.",
+        "height": 360,
+        "width": 1100,
+        "color": 7
+      },
+      "id": "15b963cc-9c32-5e27-8d9b-b227287aa3b8",
+      "name": "Section Write",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        720,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "id": "b6e2303f-b94f-5554-b2b5-8d1bf0a35a83",
+      "name": "Every Day 7am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        40,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cc9fc3d5-a359-5f89-8625-08531e6c2fcd",
+              "name": "asaasBaseUrl",
+              "value": "https://api-sandbox.asaas.com/v3",
+              "type": "string"
+            },
+            {
+              "id": "2f000350-7ce0-59b0-ae50-77e0e2e5e478",
+              "name": "lookbackDays",
+              "value": 90,
+              "type": "number"
+            },
+            {
+              "id": "58599a97-28df-5160-9b7d-5a46f9937204",
+              "name": "sheetUrl",
+              "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9934bc5d-5b3f-5853-972f-4191a9d13b2b",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Config').first().json.asaasBaseUrl }}/payments",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "n8n-asaas-template/1.0"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "offset",
+                    "value": "={{ $pageCount * 100 }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ $response.body.hasMore === false }}",
+              "limitPagesFetched": true,
+              "maxRequests": 20
+            }
+          }
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "dueDate[ge]",
+              "value": "={{ $now.minus({ days: $('Config').first().json.lookbackDays }).toFormat('yyyy-MM-dd') }}"
+            },
+            {
+              "name": "dueDate[le]",
+              "value": "={{ $now.toFormat('yyyy-MM-dd') }}"
+            },
+            {
+              "name": "limit",
+              "value": "100"
+            }
+          ]
+        }
+      },
+      "id": "df4d16d3-45dc-5c7e-adef-69cc6b4929a1",
+      "name": "List Payments Due",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One row per payment, with days overdue and aging bucket.\nconst today = $now.startOf('day');\nconst paid = ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'];\nconst payments = $input.all().flatMap(i => i.json.data ?? []).filter(p => !p.deleted);\nconst bucket = d => d <= 0 ? '' : d <= 15 ? '1-15' : d <= 30 ? '16-30' : d <= 60 ? '31-60' : '60+';\nreturn payments.map(p => {\n  const days = p.status === 'OVERDUE'\n    ? Math.floor(today.diff(DateTime.fromISO(p.dueDate), 'days').days) : 0;\n  return { json: {\n    payment_id: p.id,\n    customer_id: p.customer,\n    description: p.description ?? '',\n    billing_type: p.billingType,\n    value: Number(p.value),\n    due_date: p.dueDate,\n    status: p.status,\n    payment_date: p.paymentDate ?? p.clientPaymentDate ?? '',\n    days_overdue: days,\n    aging_bucket: p.status === 'OVERDUE' ? bucket(days) : (paid.includes(p.status) ? 'paid' : ''),\n    invoice_url: p.invoiceUrl ?? '',\n    updated_at: $now.toISO(),\n  } };\n});"
+      },
+      "id": "e104509b-097c-5273-8318-cc5337638923",
+      "name": "Build Payment Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $('Config').first().json.sheetUrl }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Payments"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "payment_id"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "91d29dc3-9d7b-58f2-a7b5-311b40416b2e",
+      "name": "Upsert Payments Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1000,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One summary row for today, computed from the rows written above.\nconst rows = $('Build Payment Rows').all().map(i => i.json);\nconst paid = ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'];\nconst sum = arr => Math.round(arr.reduce((s, r) => s + r.value, 0) * 100) / 100;\n// everything due up to today, except refunds\nconst due = rows.filter(r => !String(r.status).startsWith('REFUND'));\nconst overdue = rows.filter(r => r.status === 'OVERDUE');\nconst amountDue = sum(due);\nconst byBucket = b => sum(overdue.filter(r => r.aging_bucket === b));\nreturn [{ json: {\n  date: $now.toFormat('yyyy-MM-dd'),\n  payments: rows.length,\n  amount_due: amountDue,\n  amount_received: sum(rows.filter(r => paid.includes(r.status))),\n  amount_overdue: sum(overdue),\n  delinquency_rate_pct: amountDue ? Math.round(sum(overdue) / amountDue * 10000) / 100 : 0,\n  overdue_1_15: byBucket('1-15'),\n  overdue_16_30: byBucket('16-30'),\n  overdue_31_60: byBucket('31-60'),\n  overdue_60_plus: byBucket('60+'),\n} }];"
+      },
+      "id": "7333ee43-c9dc-503f-8bb3-0b6e1f775bd4",
+      "name": "Build Daily Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1260,
+        40
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $('Config').first().json.sheetUrl }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Daily Summary"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "date"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "1a81d053-ad20-5995-a310-1419f033206e",
+      "name": "Upsert Daily Summary",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1500,
+        40
+      ]
+    }
+  ],
+  "connections": {
+    "Every Day 7am": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "List Payments Due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Payments Due": {
+      "main": [
+        [
+          {
+            "node": "Build Payment Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Payment Rows": {
+      "main": [
+        [
+          {
+            "node": "Upsert Payments Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Payments Sheet": {
+      "main": [
+        [
+          {
+            "node": "Build Daily Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Daily Summary": {
+      "main": [
+        [
+          {
+            "node": "Upsert Daily Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

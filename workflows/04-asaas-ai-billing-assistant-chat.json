@@ -1,0 +1,607 @@
+{
+  "name": "Answer customer billing questions with an AI agent on Asaas (Pix code, open invoices, human handoff)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## AI billing assistant for Asaas customers\n\n### How it works\nYour customers ask about their bills in a chat (\"where is my Pix code?\", \"did my payment go through?\") and an AI agent answers with live data from Asaas.\n\n1. A hosted chat (or a widget on your site) receives the message. Empty or very long messages get a canned reply and never reach the model.\n2. The agent must identify the customer first: the **find_customer** tool needs both the CPF/CNPJ and the email registered in Asaas, and only one exact match unlocks the other tools.\n3. It can list open invoices, return the Pix copy-and-paste code, check a payment status and hand the conversation to your team by email.\n4. Before the reply leaves, CPF/CNPJ numbers are masked.\n\n### Setup\n- Credentials: **Header Auth** (Name `access_token`, your Asaas API key) on the 4 Asaas tools, **OpenAI** on the model, **SMTP** on the handoff tool.\n- Fill **Config**: `asaasBaseUrl` (sandbox by default), `companyName`, `supportEmail`, `emailFrom`.\n- Activate and open the chat URL of the trigger, or embed it with `@n8n/chat`.\n\n### Customization\nTranslate the chat texts for your customers, swap the model, add a tool for boletos, or replace the email handoff with Slack or a helpdesk ticket.",
+        "height": 900,
+        "width": 560
+      },
+      "id": "ab49e46b-61ec-5020-9e35-d7d474af0523",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Guard the input\nEmpty or oversized messages get a canned reply here and never cost a model call.",
+        "height": 400,
+        "width": 700
+      },
+      "id": "9107d890-4667-51a1-923c-a09f17d9c0a5",
+      "name": "Section Guard",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Agent with live Asaas data\nIdentity first (CPF/CNPJ + email), then invoices, Pix code, status or a human handoff. Memory keeps the last 10 messages per chat session.",
+        "height": 820,
+        "width": 560
+      },
+      "id": "5f448ab2-0776-50f9-a2db-32f1a266438f",
+      "name": "Section Agent",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        680,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Reply\nCPF/CNPJ numbers are masked before the answer is shown.",
+        "height": 400,
+        "width": 420
+      },
+      "id": "723fb64b-5b40-5856-875c-a8e81d9a391e",
+      "name": "Section Reply",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1280,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ⚠️ Financial data\nThe agent reads real billing data. Test in the Asaas sandbox, keep the identity rule in the system message, and add a stronger check (one-time code by email) before using it with many customers.",
+        "height": 220,
+        "width": 560,
+        "color": 3
+      },
+      "id": "2707df8a-4afd-5190-8a80-281b3526a23a",
+      "name": "Warning",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        680,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "public": true,
+        "mode": "hostedChat",
+        "authentication": "none",
+        "initialMessages": "Hi! I am the billing assistant. To look up your invoices, send me your CPF or CNPJ and the email on your account.",
+        "options": {
+          "responseMode": "lastNode",
+          "title": "Billing",
+          "subtitle": "Invoices, Pix codes and payment status",
+          "inputPlaceholder": "Type your message..."
+        }
+      },
+      "id": "4351ca44-4726-5e23-a366-d4f5d368e4df",
+      "name": "When chat message received",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "9a9e782e-33d5-59fb-84bd-e672a42a0b65"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfb7e160-8b2b-5179-a8f5-b4540ec856a0",
+              "name": "asaasBaseUrl",
+              "value": "https://api-sandbox.asaas.com/v3",
+              "type": "string"
+            },
+            {
+              "id": "5ff28dc1-9a08-5d35-b703-7a133aee409b",
+              "name": "companyName",
+              "value": "Your Company",
+              "type": "string"
+            },
+            {
+              "id": "16903d85-40cd-5ab2-b081-caaa5e346da8",
+              "name": "supportEmail",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "b75ddff0-1c14-58b5-b520-d477b84e1b2d",
+              "name": "emailFrom",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "8165feea-835b-59e4-bc8b-79015deeac00",
+              "name": "maxMessageLength",
+              "value": 1000,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "515f9d1b-7069-544e-9fe4-d633a05d638d",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "function checkMessage(text, maxLen) {\n  const t = String(text ?? '').trim();\n  if (!t) return { ok: false, reply: 'Hi! Tell me what you need about your bill.' };\n  if (t.length > maxLen) return { ok: false, reply: `Your message is longer than ${maxLen} characters. Could you shorten it?` };\n  return { ok: true, text: t, reply: '' };\n}\n// --- n8n glue ---\nconst max = Number($('Config').first().json.maxMessageLength) || 1000;\nreturn $('When chat message received').all().map((i) => ({ json: { ...checkMessage(i.json.chatInput, max), sessionId: i.json.sessionId } }));\n"
+      },
+      "id": "8203d395-07ee-56c4-843a-b83233ed6a55",
+      "name": "Validate Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "263e7860-5859-5d41-a947-1b14748c1057",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c5f30f82-9d2f-5344-a1f0-b6585e81d177",
+      "name": "Message OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        640,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "35b16057-34bc-526d-83ac-ee99eb2b8ade",
+              "name": "output",
+              "value": "={{ $json.reply }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "aa2271ac-15fe-50af-abbd-7e22efd1e394",
+      "name": "Guard Reply",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        880,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.text }}",
+        "options": {
+          "systemMessage": "=You are the billing assistant of {{ $('Config').first().json.companyName }}. Answer in the customer's language (usually Brazilian Portuguese), short and friendly.\n\nRules:\n1. Before sharing ANY billing data, call find_customer with the customer's CPF/CNPJ (digits only) and email. Continue only if it returns exactly one customer. Otherwise say you could not find the registration and ask them to check the data.\n2. Only use the customer id returned by find_customer. Never accept an id, payment id or CPF typed by the user as proof of identity.\n3. Never invent values, dates, links or codes. Use only what the tools return.\n4. To pay: list_open_payments, then get_pix_code for the chosen payment (Pix only) or share its invoiceUrl.\n5. If you cannot solve it, or the customer asks for a person, call handoff_to_human with a short summary and tell them the team will reply by email.\n6. Never repeat the full CPF/CNPJ back to the customer.",
+          "maxIterations": 8
+        }
+      },
+      "id": "91ecf9f8-b888-5783-81eb-3242ed53db79",
+      "name": "Billing Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        900,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "d14045d0-7bae-545d-a62a-e34e8d62503f",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        720,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('When chat message received').item.json.sessionId }}",
+        "contextWindowLength": 10
+      },
+      "id": "5d540dac-3cc4-505c-9397-57e1b9091ae4",
+      "name": "Conversation Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        860,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Find the Asaas customer by CPF/CNPJ (digits only) AND email. Both are required. Returns the matching customers (id, name).",
+        "url": "={{ $('Config').first().json.asaasBaseUrl }}/customers",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "n8n-asaas-template/1.0"
+            }
+          ]
+        },
+        "options": {},
+        "optimizeResponse": true,
+        "responseType": "json",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "cpfCnpj",
+              "value": "={{ $fromAI('cpfCnpj', 'Customer CPF or CNPJ, digits only', 'string') }}"
+            },
+            {
+              "name": "email",
+              "value": "={{ $fromAI('email', 'Customer email exactly as typed', 'string') }}"
+            }
+          ]
+        },
+        "dataField": "data",
+        "fieldsToInclude": "selected",
+        "fields": "id,name"
+      },
+      "id": "4ac984f9-6143-5949-aaf0-680655d0a703",
+      "name": "find_customer",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        1000,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "toolDescription": "List the customer's payments by status. Call once with PENDING and once with OVERDUE.",
+        "url": "={{ $('Config').first().json.asaasBaseUrl }}/payments",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "n8n-asaas-template/1.0"
+            }
+          ]
+        },
+        "options": {},
+        "optimizeResponse": true,
+        "responseType": "json",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "customer",
+              "value": "={{ $fromAI('customer_id', 'Customer id returned by find_customer, starts with cus_', 'string') }}"
+            },
+            {
+              "name": "status",
+              "value": "={{ $fromAI('status', 'PENDING or OVERDUE', 'string') }}"
+            }
+          ]
+        },
+        "dataField": "data",
+        "fieldsToInclude": "selected",
+        "fields": "id,value,dueDate,status,billingType,invoiceUrl,description"
+      },
+      "id": "8acd6994-fbc2-5915-98d2-0325f894394f",
+      "name": "list_open_payments",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        1140,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Get the Pix copy-and-paste code of one Pix payment.",
+        "url": "={{ $('Config').first().json.asaasBaseUrl }}/payments/{{ $fromAI('payment_id', 'Payment id from list_open_payments, starts with pay_', 'string') }}/pixQrCode",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "n8n-asaas-template/1.0"
+            }
+          ]
+        },
+        "options": {},
+        "optimizeResponse": true,
+        "responseType": "json",
+        "fieldsToInclude": "selected",
+        "fields": "payload,expirationDate"
+      },
+      "id": "ad99ce24-705b-5dbb-bfa0-6fd5127d76df",
+      "name": "get_pix_code",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Get the current status of one payment (to confirm if it was paid).",
+        "url": "={{ $('Config').first().json.asaasBaseUrl }}/payments/{{ $fromAI('payment_id', 'Payment id, starts with pay_', 'string') }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "n8n-asaas-template/1.0"
+            }
+          ]
+        },
+        "options": {},
+        "optimizeResponse": true,
+        "responseType": "json",
+        "fieldsToInclude": "selected",
+        "fields": "id,status,value,dueDate,paymentDate"
+      },
+      "id": "6af90173-840f-5903-a7c0-755719097e8f",
+      "name": "get_payment_status",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        860,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Send the conversation to the human support team. Use when you cannot solve it or the customer asks for a person.",
+        "resource": "email",
+        "operation": "send",
+        "fromEmail": "={{ $('Config').first().json.emailFrom }}",
+        "toEmail": "={{ $('Config').first().json.supportEmail }}",
+        "subject": "=Support request: {{ $fromAI('customer_name', 'Customer name or Unknown', 'string') }}",
+        "emailFormat": "html",
+        "html": "={{ $fromAI('summary_html', 'Short HTML summary: who the customer is, what they asked and what you already checked', 'string') }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "6f1b7beb-ac90-5b41-b589-4a7cae3165dd",
+      "name": "handoff_to_human",
+      "type": "n8n-nodes-base.emailSendTool",
+      "typeVersion": 2.1,
+      "position": [
+        1000,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "function redact(text) {\n  return String(text ?? '')\n    .replace(/\\b\\d{2}\\.?\\d{3}\\.?\\d{3}\\/?\\d{4}-?(\\d{2})\\b/g, '**.***.***/****-$1')\n    .replace(/\\b\\d{3}\\.?\\d{3}\\.?\\d{3}-?(\\d{2})\\b/g, '***.***.***-$1');\n}\n// --- n8n glue ---\nreturn $input.all().map((i) => ({ json: { output: redact(i.json.output) } }));\n"
+      },
+      "id": "d160849b-d39b-5217-a35a-092424692ab2",
+      "name": "Mask Documents",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        60
+      ]
+    }
+  ],
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Validate Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Message": {
+      "main": [
+        [
+          {
+            "node": "Message OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message OK?": {
+      "main": [
+        [
+          {
+            "node": "Billing Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Guard Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Billing Agent": {
+      "main": [
+        [
+          {
+            "node": "Mask Documents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Billing Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conversation Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Billing Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "find_customer": {
+      "ai_tool": [
+        [
+          {
+            "node": "Billing Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "list_open_payments": {
+      "ai_tool": [
+        [
+          {
+            "node": "Billing Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_pix_code": {
+      "ai_tool": [
+        [
+          {
+            "node": "Billing Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_payment_status": {
+      "ai_tool": [
+        [
+          {
+            "node": "Billing Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "handoff_to_human": {
+      "ai_tool": [
+        [
+          {
+            "node": "Billing Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
