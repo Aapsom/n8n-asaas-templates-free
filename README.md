@@ -14,9 +14,12 @@ Six free n8n workflows for companies that bill through **Asaas** in Brazil. Impo
 Test everything in the **Asaas sandbox** first.
 
 ## Want retries for declined Pix Automático debits?
-Asaas allows up to 3 retries within 7 days, but your integration has to request each one. The **Kit Régua de Cobrança no n8n** (Portuguese) has two production workflows that request each retry on a valid date, email the customer and reconcile recovered vs. lost in Google Sheets, plus short video lessons and a setup guide: **[link da Hotmart]**
+Asaas allows up to 3 retries within 7 days, but your integration has to request each one. The **Kit Régua de Cobrança no n8n** (Portuguese) has two production workflows that request each retry on a valid date, email the customer and reconcile recovered vs. lost in Google Sheets, plus short video lessons and a setup guide: *(Hotmart link coming soon)*
 
 ---
 
 ## Em português
-Seis workflows n8n grátis para quem cobra pelo Asaas. Importe o JSON, preencha o nó `Config`, cadastre as credenciais e teste na sandbox. Para retentativa de Pix Automático recusado com conciliação do que voltou, veja o **Kit Régua de Cobrança no n8n**: **[link da Hotmart]**
+Seis workflows n8n grátis para quem cobra pelo Asaas. Importe o JSON, preencha o nó `Config`, cadastre as credenciais e teste na sandbox. Para retentativa de Pix Automático recusado com conciliação do que voltou, veja o **Kit Régua de Cobrança no n8n**: *(link da Hotmart em breve)*
+
+## License
+MIT. Not affiliated with Asaas or n8n.
